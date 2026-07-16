@@ -1,0 +1,56 @@
+# Root Git ignore for RetailApp
+
+# Visual Studio / .NET
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.nupkg
+*.snupkg
+.nuget/
+.vs/
+.vscode/
+*.log
+*.vsix
+*.db
+*.db-shm
+*.db-wal
+artifacts/
+
+# Node / frontend
+node_modules/
+dist/
+dist-ssr/
+.vite/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+lerna-debug.log*
+*.local
+
+# Environment
+.env
+.env.local
+.env.*.local
+appsettings.*.json
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+*.sln.iml
+
+# Ignore generated files recursively across subfolders
+**/[Bb]in/
+**/[Oo]bj/
+**/node_modules/
+**/.vs/
+**/.vscode/
+
+# Owner-specific files
+Miscellaneous.txt
+project_structure.txt
