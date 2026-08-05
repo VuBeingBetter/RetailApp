@@ -10,3 +10,20 @@ export interface Product {
     createdDate: string;
     updatedDate: string;
 }
+
+export interface PagedResult<T> {
+    items: T[];
+    totalCount: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+    hasPrevious: boolean;
+    hasNext: boolean;
+} 
+
+export interface GetProductsParams {
+    search?: string;
+    categoryId?: number;
+    page: number;
+    pageSize: number;
+}

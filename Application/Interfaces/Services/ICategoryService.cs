@@ -1,4 +1,4 @@
-using Application.DTOs;
+using Shared.DTOs;
 
 namespace Application.Interfaces.Services;
 

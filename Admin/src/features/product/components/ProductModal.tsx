@@ -4,21 +4,20 @@ import { X } from "lucide-react";
 import Select from "react-select";
 
 import type { Product } from "../types";
-import { ProductService } from "../api/ProductService";
-import { CategoryService } from "../../category/api/CategoryService";
 import type { SpecField } from "../../../components/common/SpecField";
 import type { ProductFormValues } from "./ProductFormValues";
 import JsonSpecEditor from "./JsonSpecEditor";
 import { getImageUrl } from "../../../utils/imageHelper";
+import { useSaveProduct } from "../hooks/useSaveProduct";
+import { useCategories } from "../../category/hooks/useCategories";
 
 interface Props {
     isOpen: boolean;
     onClose: () => void;
-    onSuccess: () => void;
     initialData?: Product | null;
 }
 
-const ProductModal = ({ isOpen, onClose, onSuccess, initialData }: Props) => {
+const ProductModal = ({ isOpen, onClose, initialData }: Props) => {
     const { register, handleSubmit, control, reset, formState: { errors } } = useForm<ProductFormValues>({
         defaultValues: {
             name: '',
@@ -28,59 +27,44 @@ const ProductModal = ({ isOpen, onClose, onSuccess, initialData }: Props) => {
             specFields: []
         }
     });
-    const [categories, setCategories] = useState<{ value: number; label: string }[]>([]);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string>('');
 
-    // Fetch categories for dropdown
-    useEffect(() => {
-        const fetchCategories = async () => {
-            try {
-                const response = await CategoryService.getAll();
-                setCategories(response.data.map((cat: { id: number; name: string }) => ({ value: cat.id, label: cat.name })));
-            } catch (error) {
-                console.error("Failed to fetch categories: ", error);
-            }
-        };
+    const { data: categories = [], isLoading: isLoadingCategories } = useCategories(isOpen); // Fetch categories only when modal is open
+    const saveProductMutation = useSaveProduct(); // Custom hook for saving product
 
-        if (isOpen) fetchCategories();
-    }, [isOpen]);
-
-    // Reset when open modal
+    // Reset form whenever open modal or initialData changes
     useEffect(() => {
         if (isOpen) {
             if (initialData) {
-                // Parse description from JSON string to array of {key, value} for form
                 let initialSpecs: SpecField[] = [];
                 try {
                     const desc = initialData.description;
                     const parsedDesc = typeof desc === 'string' ? JSON.parse(desc) : desc;
-                    
-                    if (parsedDesc) {
-                        initialSpecs = Object.entries(parsedDesc).map(([key, value]) => ({ 
-                            key, 
-                            value: String(value) 
-                        }));
-                    }
-                } catch (e) {
-                    console.error("Failed to parse description JSON", e);
-                }
 
-                reset({ ...initialData, specFields: initialSpecs });
+                    if (parsedDesc) {
+                        initialSpecs = Object.entries(parsedDesc).map(([key, value]) => ({ key, value: String(value) }));
+                    }
+                }
+                catch (error) {
+                    console.error("Error parsing description:", error);
+                }
+                reset({
+                    ...initialData,
+                    specFields: initialSpecs
+                });
             } else {
-                reset({ name: '', price: 0, stockQuantity: 0, imageUrl: '', categoryId: undefined, specFields: [] });
+                reset({
+                    name: '',
+                    price: 0,
+                    stockQuantity: 0,
+                    imageUrl: '',
+                    categoryId: undefined,
+                    specFields: []
+                });
             }
-        } 
-        
-        return () => {
-            setSelectedFile(null);
-            setPreviewUrl(prev => {
-                if (prev) URL.revokeObjectURL(prev);
-                return '';
-            });
-        };
-        
-    }, [initialData, reset, isOpen]);
+        }
+    });
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         e.preventDefault();
@@ -92,7 +76,6 @@ const ProductModal = ({ isOpen, onClose, onSuccess, initialData }: Props) => {
         }
     }
 
-    // This does not depend on useEffect because we want to revoke URL immediately when closing modal, not waiting for component unmount
     const handleClose = () => {
         reset(); // Reset react-hook-form
         setSelectedFile(null);
@@ -131,17 +114,14 @@ const ProductModal = ({ isOpen, onClose, onSuccess, initialData }: Props) => {
             formData.append('ImageUrl', initialData.imageUrl); // Keep existing image URL if no new file selected
         }
 
-        try {
-            if (initialData) {
-                await ProductService.update(initialData.id, formData); 
-            } else {
-                await ProductService.create(formData);
+        saveProductMutation.mutate({ id: initialData?.id, formData }, {
+            onSuccess: () => {
+                handleClose();
+            },
+            onError: (error) => {
+                console.error("Failed to save product:", error);
             }
-            onSuccess();
-            onClose();
-        } catch (error) {
-            console.error(error);
-        }
+        });
     }
 
     return (
@@ -246,6 +226,7 @@ const ProductModal = ({ isOpen, onClose, onSuccess, initialData }: Props) => {
                                 <Select
                                     {...field}
                                     options={categories}
+                                    isLoading={isLoadingCategories}
                                     value={categories.find(cat => cat.value === field.value) || null}
                                     onChange={(option) => field.onChange(option?.value)}
                                     placeholder="Select category..."

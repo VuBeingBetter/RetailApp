@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http;
 
-namespace Application.DTOs;
+namespace Shared.DTOs;
 
 public class ProductDto
 {

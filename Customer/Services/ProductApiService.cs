@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Application.DTOs;
+using Shared.DTOs;
 using Shared.ViewModels;
 
 namespace Customer.Services;
@@ -8,12 +8,12 @@ public class ProductApiService(HttpClient httpClient) : IProductApiService
 {
     private readonly HttpClient _httpClient = httpClient;
 
-    public async Task<List<ProductCardViewModel>> GetProductCatalogAsync()
+    public async Task<List<ProductCard>> GetProductCatalogAsync()
     {
         var products = await _httpClient.GetFromJsonAsync<List<ProductDto>>("product");
 
         // Map sang ViewModel để hiển thị trên Razor
-        return products?.Select(p => new ProductCardViewModel
+        return products?.Select(p => new ProductCard
         {
             Id = p.Id,
             Name = p.Name,
@@ -23,7 +23,7 @@ public class ProductApiService(HttpClient httpClient) : IProductApiService
         }).ToList() ?? [];
     }
 
-    public async Task<ProductDetailsViewModel?> GetProductByIdAsync(int id)
+    public async Task<ProductDetails?> GetProductByIdAsync(int id)
     {
         var product = await _httpClient.GetFromJsonAsync<ProductDto>($"product/{id}");
 
@@ -46,7 +46,7 @@ public class ProductApiService(HttpClient httpClient) : IProductApiService
             }
         }
 
-        return new ProductDetailsViewModel
+        return new ProductDetails
         {
             Id = product.Id,
             Name = product.Name,

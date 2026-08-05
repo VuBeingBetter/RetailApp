@@ -1,50 +1,34 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import type { Product } from "../types";
-import { ProductService } from "../api/ProductService";
-import { Edit2, Loader2, Package, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Edit2, Loader2, Package, Plus, Search, Trash2 } from "lucide-react";
 import ProductModal from "./ProductModal";
 import { getImageUrl } from "../../../utils/imageHelper";
+import { useDebounce } from "../hooks/useDebounce";
+import { useProducts } from "../hooks/useProducts";
+import { useDeleteProduct } from "../hooks/useDeleteProduct";
+import { useConfirm } from "../../../hooks/useConfirm";
+import ConfirmModal from "../../../components/common/ConfirmModal";
 
 const ProductList = () =>  {
-    const [products, setProducts] = useState<Product[]>([]);
-    const [loading, setLoading] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+
+    // Pagination and search state
     const [searchTerm, setSearchTerm] = useState("");
+    const [page, setPage] = useState(1);
 
-    const fetchProduct = useCallback(async () => {
-        setLoading(true);
-        try {
-            await ProductService.getAll().then(res => {
-                setProducts(res.data);
-            });
-        } catch (error) {
-            console.error("Failed to fetch products: ", error);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
+    const debouncedSearch = useDebounce(searchTerm, 500); 
 
-    useEffect(() => {
-        let isMounted = true;
+    const { data, isLoading, isError } = useProducts({
+        search: debouncedSearch,
+        page,
+        pageSize: 8
+    });
+    const deleteProductMutation = useDeleteProduct();
+    const confirmDelete = useConfirm<number>();
 
-        ProductService.getAll().then(res => {
-            if (isMounted) {
-                setProducts(res.data);
-                setLoading(false);
-            }
-        });
-
-        return () => { isMounted = false; };
-    }, []);
-
-    if (loading) {
-        return (
-            <div className="flex justify-center items-center h-64">
-                <Loader2 className="animate-spin text-blue-600" size={40} />
-            </div>
-        );
-    }
+    const products = data?.items ?? [];
+    const totalPages = data?.totalPages ?? 1;
 
     const handleAdd = () => {
         setSelectedProduct(null);
@@ -56,20 +40,37 @@ const ProductList = () =>  {
         setIsModalOpen(true);
     }
 
-    const handleDelete = async (id: number) => {
-        if (!globalThis.confirm("Are you sure you want to delete this product?")) return;
-        try {
-            await ProductService.delete(id);
-            setProducts(prev => prev.filter(p => p.id !== id));
-        } catch (error) {
-            console.error("Failed to delete product: ", error);
-        }
+    const handleDelete = () => {
+        if (!confirmDelete.itemToConfirm) return;
+        deleteProductMutation.mutate(confirmDelete.itemToConfirm, {
+            onSuccess: () => {
+                confirmDelete.closeConfirm();
+                // If delete the last item on the current page, go back a page if possible
+                if (products.length === 1 && page > 1) {
+                    setPage(prev => prev - 1);
+                }
+            },
+            onError: (error) => {
+                console.error("Failed to delete product:", error);
+            }
+        });
+    }
+    
+    if (isLoading) {
+        return (
+            <div className="flex justify-center items-center h-64">
+                <Loader2 className="animate-spin text-blue-600" size={40} />
+            </div>
+        );
     }
 
-    const filteredProducts = products.filter(
-        p => p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-             p.categoryName?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    if (isError) {
+        return (
+            <div className="flex justify-center items-center h-64 text-red-600">
+                Failed to load products. Please try again later.
+            </div>
+        );
+    }
 
     return (
         <div className="w-full space-y-6">
@@ -77,6 +78,7 @@ const ProductList = () =>  {
             <div className="flex justify-between items-center">
                 <h1 className="text-2xl font-bold !text-slate-800">Products</h1>
                 <button 
+                    type="button"
                     className="flex items-center bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
                     onClick={handleAdd}
                 >
@@ -113,7 +115,7 @@ const ProductList = () =>  {
                     </thead>
 
                     <tbody className="divide-y divide-slate-200">
-                        {filteredProducts.map(product => (
+                        {products.map(product => (
                             <tr key={product.id} className="hover:bg-slate-50 transition">
                                 {/* First column with image and name */}
                                 <td className="p-4">
@@ -165,14 +167,16 @@ const ProductList = () =>  {
 
                                 <td className="p-4 text-slate-600">
                                     <button className="p-2 text-slate-400 hover:text-blue-600 transition" 
-                                            title="Edit" 
-                                            onClick={() => handleEdit(product)}
+                                        type="button"
+                                        title="Edit" 
+                                        onClick={() => handleEdit(product)}
                                     >
                                         <Edit2 size={18} />
                                     </button>
                                     <button className="p-2 text-slate-400 hover:text-red-600 transition" 
-                                            title="Delete" 
-                                            onClick={() => handleDelete(product.id)}
+                                        type="button"
+                                        title="Delete" 
+                                        onClick={() => confirmDelete.openConfirm(product.id)}
                                     >
                                         <Trash2 size={18} />
                                     </button>
@@ -180,7 +184,7 @@ const ProductList = () =>  {
                             </tr>
                         ))}
 
-                        {filteredProducts.length === 0 && (
+                        {products.length === 0 && (
                             <tr>
                                 <td colSpan={5} className="p-12 text-center text-slate-400">
                                     No products found.
@@ -189,13 +193,60 @@ const ProductList = () =>  {
                         )}
                     </tbody>
                 </table>
+
+                {/* Pagination */}
+                    {totalPages > 1 && (
+                        <div className="bg-slate-50 border-t border-slate-200 px-4 py-3 flex items-center justify-between">
+                            <div className="flex-1 flex justify-between sm:hidden">
+                                <button
+                                    type="button"
+                                    disabled={page === 1}
+                                    onClick={() => setPage(prev => Math.max(prev - 1, 1))}
+                                    className="relative inline-flex items-center px-4 py-2 border border-slate-300 text-sm font-medium rounded-md text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 transition"
+                                ><ChevronLeft size={20} /> Previous</button>
+
+                                {Array.from({ length: totalPages }, (_, i) => i + 1).map(pg => (
+                                    <button
+                                        type="button"
+                                        key={pg}
+                                        onClick={() => setPage(pg)}
+                                        className={`relative inline-flex items-center px-4 py-2 border text-sm font-medium rounded-md transition ${
+                                            page === pg
+                                                ? "z-10 bg-blue-50 border-blue-500 text-blue-600"
+                                                : "border-slate-300 text-slate-700 bg-white hover:bg-slate-50"
+                                        }`}
+                                    >
+                                        {pg}
+                                    </button>
+                                ))}
+
+                                <button
+                                    type="button"
+                                    disabled={page === totalPages}
+                                    onClick={() => setPage(prev => Math.min(prev + 1, totalPages))}
+                                    className="ml-3 relative inline-flex items-center px-4 py-2 border border-slate-300 text-sm font-medium rounded-md text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 transition"
+                                >Next <ChevronRight size={20} className="rotate-180" /></button>
+                            </div>
+                        </div>
+                    )}
             </div>
 
             <ProductModal
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
-                onSuccess={fetchProduct}
                 initialData={selectedProduct}
+            />
+
+            <ConfirmModal 
+                isOpen={confirmDelete.isOpen}
+                title="Delete Product"
+                message="Are you sure you want to delete this product? This action cannot be undone."
+                confirmLabel="Delete"
+                cancelLabel="Cancel"
+                variant="danger"
+                isLoading={deleteProductMutation.isPending}
+                onConfirm={handleDelete}
+                onClose={confirmDelete.closeConfirm}
             />
         </div>
     );

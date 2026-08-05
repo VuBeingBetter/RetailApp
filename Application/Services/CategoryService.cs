@@ -1,5 +1,5 @@
 using Domain.Entities;
-using Application.DTOs;
+using Shared.DTOs;
 using Application.Interfaces.Services;
 using Application.Interfaces.Repositories;
 

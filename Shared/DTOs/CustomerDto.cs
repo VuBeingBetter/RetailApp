@@ -1,4 +1,4 @@
-namespace Application.DTOs;
+namespace Shared.DTOs;
 
 public class CustomerDto
 {

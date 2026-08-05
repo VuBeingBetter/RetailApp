@@ -1,7 +1,8 @@
 using Application.Interfaces.Repositories;
 using Domain.Entities;
-using Application.DTOs;
+using Shared.DTOs;
 using Application.Interfaces.Services;
+using Shared.ViewModels;
 
 namespace Application.Services;
 
@@ -28,6 +29,32 @@ public class ProductService(IProductRepository productRepository, IFileService f
             CreatedDate = p.CreatedDate,
             UpdatedDate = p.UpdatedDate 
         });
+    }
+
+    public async Task<PagedResult<ProductDto>> GetPagedAsync(string? search, int? categoryId, int page, int pageSize)
+    {
+        var products = await _productRepository.GetPagedAsync(search, categoryId, page, pageSize);
+
+        var productDtos = products.Items.Select(p => new ProductDto
+        {
+            Id = p.Id,
+            Name = p.Name,
+            Price = p.Price,
+            StockQuantity = p.StockQuantity,
+            Description = p.Description,
+            ImageUrl = p.ImageUrl,
+            CategoryId = p.Category.Id,
+            CategoryName = p.Category?.Name ?? "Uncategorized",
+            CreatedDate = p.CreatedDate,
+            UpdatedDate = p.UpdatedDate 
+        });
+        return new PagedResult<ProductDto>
+        {
+            Items = productDtos,
+            TotalCount = products.TotalCount,
+            Page = products.Page,
+            PageSize = products.PageSize
+        };
     }
 
     public async Task<ProductDto?> GetByIdAsync(int id)

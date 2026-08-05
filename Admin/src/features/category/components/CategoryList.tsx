@@ -3,12 +3,17 @@ import type { Category } from "../types";
 import { Edit2, Loader2, Plus, Trash2 } from "lucide-react";
 import { CategoryService } from "../api/CategoryService";
 import CategoryModal from "./CategoryModal";
+import { useConfirm } from "../../../hooks/useConfirm";
+import ConfirmModal from "../../../components/common/ConfirmModal";
 
 const CategoryList = () => {
     const [categories, setCategories] = useState<Category[]>([]);
     const [loading, setLoading] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
+
+    const [isDeleting, setIsDeleting] = useState(false);
+    const confirmDelete = useConfirm<number>();
     
     // Fetch new list after add/edit
     const fetchCategories = useCallback(async () => {
@@ -57,14 +62,17 @@ const CategoryList = () => {
         setIsModalOpen(true);
     };
 
-    const handleDelete = async (id: number) => {
-        if (!globalThis.confirm("Are you sure you want to delete this category?")) return;
-
+    const handleDelete = async () => {
+        if (confirmDelete.itemToConfirm === null) return;
+        setIsDeleting(true);
         try {
-            await CategoryService.delete(id);
+            await CategoryService.delete(confirmDelete.itemToConfirm);
+            confirmDelete.closeConfirm();
             fetchCategories();
         } catch (error) {
             alert("Failed to delete category: " + (error instanceof Error ? error.message : "Unknown error"));
+        } finally {
+            setIsDeleting(false);
         }
     }
 
@@ -74,6 +82,7 @@ const CategoryList = () => {
             <div className="flex justify-between items-center">
                 <h1 className="text-2xl font-bold !text-slate-800">Categories</h1>
                 <button 
+                    type="button"
                     className="flex items-center bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
                     onClick={() => handleAdd()}
                 >
@@ -100,12 +109,14 @@ const CategoryList = () => {
                             <td className="p-4 text-slate-600 max-w-xs truncate">{cat.description}</td>
                             <td className="p-4 text-right space-x-2">
                                 <button className="p-2 text-slate-400 hover:text-blue-600 transition" 
+                                        type="button"
                                         onClick={() => handleEdit(cat)}
                                         title="Edit">
                                     <Edit2 size={18} />
                                 </button>
                                 <button className="p-2 text-slate-400 hover:text-red-600 transition" 
-                                        onClick={() => handleDelete(cat.id)}
+                                        type="button"
+                                        onClick={() => confirmDelete.openConfirm(cat.id)}
                                         title="Delete">
                                     <Trash2 size={18} />
                                 </button>
@@ -121,6 +132,18 @@ const CategoryList = () => {
                 onClose={() => setIsModalOpen(false)}
                 onSuccess={fetchCategories}
                 initialData={selectedCategory}
+            />
+
+            <ConfirmModal 
+                isOpen={confirmDelete.isOpen}
+                title="Delete Category"
+                message="Are you sure you want to delete this category? This action cannot be undone."
+                confirmLabel="Delete"
+                cancelLabel="Cancel"
+                variant="danger"
+                isLoading={isDeleting}
+                onConfirm={handleDelete}
+                onClose={confirmDelete.closeConfirm}
             />
         </div>
     );

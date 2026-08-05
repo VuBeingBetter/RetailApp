@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using Application.DTOs;
+using Shared.DTOs;
 using Application.Interfaces.Services;
 
 namespace API.Controllers;
@@ -9,11 +9,17 @@ namespace API.Controllers;
 public class ProductController(IProductService productService) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> Get() {
-        var products = await productService.GetAllAsync();
-        if (products == null) return NotFound(new { message = "No products found" });
-        return Ok(products);
+    public async Task<IActionResult> GetPaged (
+        [FromQuery] string? search = null,
+        [FromQuery] int? categoryId = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10
+    )
+    {
+        var products = await productService.GetPagedAsync(search, categoryId, page, pageSize);
+        return Ok(products); // If not found return empty list with total count 0, so that frontend can handle
     }
+
 
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)

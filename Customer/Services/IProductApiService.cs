@@ -4,6 +4,6 @@ using Shared.ViewModels;
 
 public interface IProductApiService
 {
-    Task<List<ProductCardViewModel>> GetProductCatalogAsync();
-    Task<ProductDetailsViewModel?> GetProductByIdAsync(int id);
+    Task<List<ProductCard>> GetProductCatalogAsync();
+    Task<ProductDetails?> GetProductByIdAsync(int id);
 }
