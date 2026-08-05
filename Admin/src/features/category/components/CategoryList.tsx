@@ -63,7 +63,7 @@ const CategoryList = () => {
     };
 
     const handleDelete = async () => {
-        if (confirmDelete.itemToConfirm === null) return;
+        if (!confirmDelete.itemToConfirm) return;
         setIsDeleting(true);
         try {
             await CategoryService.delete(confirmDelete.itemToConfirm);

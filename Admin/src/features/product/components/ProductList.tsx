@@ -8,6 +8,7 @@ import { useProducts } from "../hooks/useProducts";
 import { useDeleteProduct } from "../hooks/useDeleteProduct";
 import { useConfirm } from "../../../hooks/useConfirm";
 import ConfirmModal from "../../../components/common/ConfirmModal";
+import toast from "react-hot-toast";
 
 const ProductList = () =>  {
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -42,16 +43,19 @@ const ProductList = () =>  {
 
     const handleDelete = () => {
         if (!confirmDelete.itemToConfirm) return;
-        deleteProductMutation.mutate(confirmDelete.itemToConfirm, {
-            onSuccess: () => {
-                confirmDelete.closeConfirm();
-                // If delete the last item on the current page, go back a page if possible
-                if (products.length === 1 && page > 1) {
-                    setPage(prev => prev - 1);
-                }
-            },
-            onError: (error) => {
-                console.error("Failed to delete product:", error);
+
+        toast.promise(
+            deleteProductMutation.mutateAsync(confirmDelete.itemToConfirm),
+            {
+                loading: "Deleting product...",
+                success: () => "Product deleted successfully",
+                error: (err) => `Failed to delete product: ${err.message}`,
+            }
+        ).then(() => {
+            confirmDelete.closeConfirm();
+            // If delete the last item on the current page, go back a page if possible
+            if (products.length === 1 && page > 1) {
+                setPage(prev => prev - 1);
             }
         });
     }
