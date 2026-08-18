@@ -1,4 +1,4 @@
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import Select from "react-select";
@@ -10,6 +10,7 @@ import JsonSpecEditor from "./JsonSpecEditor";
 import { getImageUrl } from "../../../utils/imageHelper";
 import { useSaveProduct } from "../hooks/useSaveProduct";
 import { useCategories } from "../../category/hooks/useCategories";
+import toast from "react-hot-toast";
 
 interface Props {
     isOpen: boolean;
@@ -18,53 +19,67 @@ interface Props {
 }
 
 const ProductModal = ({ isOpen, onClose, initialData }: Props) => {
-    const { register, handleSubmit, control, reset, formState: { errors } } = useForm<ProductFormValues>({
-        defaultValues: {
-            name: '',
-            price: 0,
-            stockQuantity: 0,
-            imageUrl: '',
-            specFields: []
-        }
+    const getDefaultValues = (): ProductFormValues => ({
+        name: '',
+        price: 0,
+        stockQuantity: 0,
+        imageUrl: '',
+        categoryId: undefined,
+        specFields: []
     });
+
+    const { register, handleSubmit, control, reset, formState: { errors } } = useForm<ProductFormValues>({
+        defaultValues: getDefaultValues()
+    });
+
+    const { replace } = useFieldArray({
+        control,
+        name: "specFields"
+    });
+
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string>('');
 
-    const { data: categories = [], isLoading: isLoadingCategories } = useCategories(isOpen); // Fetch categories only when modal is open
-    const saveProductMutation = useSaveProduct(); // Custom hook for saving product
+    const { data: categories = [], isLoading: isLoadingCategories } = useCategories(isOpen);
+    const saveProductMutation = useSaveProduct();
 
-    // Reset form whenever open modal or initialData changes
     useEffect(() => {
-        if (isOpen) {
-            if (initialData) {
-                let initialSpecs: SpecField[] = [];
-                try {
-                    const desc = initialData.description;
-                    const parsedDesc = typeof desc === 'string' ? JSON.parse(desc) : desc;
+        if (!isOpen) return;
 
-                    if (parsedDesc) {
-                        initialSpecs = Object.entries(parsedDesc).map(([key, value]) => ({ key, value: String(value) }));
-                    }
+        if (initialData) {
+            let initialSpecs: SpecField[] = [];
+
+            try {
+                const desc = initialData.description;
+                const parsedDesc = typeof desc === 'string' ? JSON.parse(desc) : desc;
+
+                if (parsedDesc && typeof parsedDesc === 'object') {
+                    initialSpecs = Object.entries(parsedDesc).map(([key, value]) => ({
+                        key,
+                        value: String(value)
+                    }));
                 }
-                catch (error) {
-                    console.error("Error parsing description:", error);
-                }
-                reset({
-                    ...initialData,
-                    specFields: initialSpecs
-                });
-            } else {
-                reset({
-                    name: '',
-                    price: 0,
-                    stockQuantity: 0,
-                    imageUrl: '',
-                    categoryId: undefined,
-                    specFields: []
-                });
+            } catch (error) {
+                console.error("Error parsing description:", error);
+                toast.error("Failed to parse product description. Please check the data format.");
             }
+
+            reset({
+                name: initialData.name,
+                price: initialData.price,
+                stockQuantity: initialData.stockQuantity,
+                imageUrl: initialData.imageUrl ?? '',
+                categoryId: initialData.categoryId ?? undefined,
+                specFields: initialSpecs
+            });
+
+            replace(initialSpecs);
+            return;
         }
-    });
+
+        reset(getDefaultValues());
+        replace([]);
+    }, [isOpen, initialData, reset, replace]);
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         e.preventDefault();
@@ -77,7 +92,7 @@ const ProductModal = ({ isOpen, onClose, initialData }: Props) => {
     }
 
     const handleClose = () => {
-        reset(); // Reset react-hook-form
+        reset(getDefaultValues());
         setSelectedFile(null);
         if (previewUrl) {
             URL.revokeObjectURL(previewUrl);
@@ -107,21 +122,27 @@ const ProductModal = ({ isOpen, onClose, initialData }: Props) => {
             if (item.key.trim()) specObject[item.key.trim()] = item.value;
         });
         formData.append('Description', JSON.stringify(specObject));
-
+        
+        // Get image file or keep existing image URL if no new file selected
         if (selectedFile) {
             formData.append('ImageFile', selectedFile); // New image file
         } else if (initialData?.imageUrl) {
             formData.append('ImageUrl', initialData.imageUrl); // Keep existing image URL if no new file selected
         }
 
-        saveProductMutation.mutate({ id: initialData?.id, formData }, {
-            onSuccess: () => {
-                handleClose();
-            },
-            onError: (error) => {
-                console.error("Failed to save product:", error);
+        const isEditing = !!initialData?.id;
+
+        toast.promise(
+            saveProductMutation.mutateAsync({ id: initialData?.id, formData }), {
+                loading: isEditing ? 'Updating product...' : 'Adding product...',
+                success: isEditing ? 'Product updated successfully!' : 'Product added successfully!',
+                error: (err) => {
+                    console.error("Failed to save product:", err);
+                    return isEditing ? 'Failed to update product.' : 'Failed to add product.';
+                }
             }
-        });
+        ).then(() => handleClose());
+
     }
 
     return (
@@ -218,23 +239,23 @@ const ProductModal = ({ isOpen, onClose, initialData }: Props) => {
                     <div className="md:col-span-2">
                         <label htmlFor="productCategory" className="block text-sm font-medium text-slate-700 mb-1">Category</label>
                         <Controller
-                            {...register("categoryId", { required: "Please select a category" })}
                             name="categoryId"
                             control={control}
                             rules={{ required: "Please select a category" }}
                             render={({ field }) => (
                                 <Select
-                                    {...field}
+                                    inputId="productCategory"
                                     options={categories}
                                     isLoading={isLoadingCategories}
-                                    value={categories.find(cat => cat.value === field.value) || null}
-                                    onChange={(option) => field.onChange(option?.value)}
+                                    value={categories.find((cat) => cat.value === field.value) ?? null}
+                                    onChange={(option) => field.onChange(option?.value ?? undefined)}
+                                    onBlur={field.onBlur}
                                     placeholder="Select category..."
                                     classNamePrefix="react-select"
                                     isClearable
                                     isSearchable
                                 />
-                            )}    
+                            )}
                         />
                         {errors.categoryId && <p className="text-red-500 text-xs">{errors.categoryId.message}</p>}
                     </div>
